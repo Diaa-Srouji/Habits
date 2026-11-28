@@ -490,7 +490,12 @@ section.alldays{margin-top:18px;border:1px solid var(--line);border-radius:14px;
 .mgrp-title{font-size:15px;font-weight:700}
 .mgrp-b{margin-top:6px;padding-left:6px;display:flex;flex-direction:column;gap:6px}
 
-.mhab-list{display:flex;flex-direction:column;gap:3px}
+.mhab-list{display:flex;flex-direction:column;gap:4px}
+.mhab-wrap{display:flex;flex-direction:column}
+.mhab-ed{margin-top:4px;margin-bottom:4px}
+.mhab-ed select{padding:5px 8px;font-size:13px;border-radius:8px;max-width:220px}
+.mfrzrow{padding-top:6px;border-top:1px dashed var(--line)}
+.mfrzrow input[type=date]{padding:4px 8px;font-size:13px;border-radius:8px}
 .mhab{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:7px 10px;border-radius:9px;background:var(--bg);border:1px solid transparent;transition:border-color .12s}
 .mhab:hover{border-color:var(--line)}
 .mhab.is-frz{opacity:.72}

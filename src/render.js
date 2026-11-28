@@ -244,18 +244,38 @@ export function syncAddGroups(){
 }
 
 function manageHabitRow(h){
-  const st=freezeState(h),frz=isFrozenNow(h);
-  const meta=[esc(kindName(h)),h.type==='bool'||h.type==='text'?'':goalVal(h),isPeriodic(h)?esc(freqText(h)):''].filter(Boolean).join(' · ');
-  return `<div class="mhab${frz?' is-frz':''}">
-    <div class="mhab-main">
-      <a class="mhab-name" href="${href.habit(h.id)}">${esc(h.name)}</a>
-      <span class="mhab-meta">${meta}</span>
-      ${frz?'<span class="mpill ice">❄ Frozen</span>':st.pending?'<span class="mpill ice">❄ Tomorrow</span>':''}
+  const st=freezeState(h),frz=isFrozenNow(h),edOpen=!isFolded('mhab-ed:'+h.id,true);
+  const sn=isPeriodic(h)?0:streak(h);
+  const meta=[esc(kindName(h)),h.type==='bool'||h.type==='text'?'':goalVal(h),isPeriodic(h)?esc(freqText(h)):'',sn?`🔥 ${sn}d streak`:''].filter(Boolean).join(' · ');
+  const t=K(T()),tree=groupTreeList(S.grps,h.cat);
+  const defFrzDate=st.since||t;
+  const editBar=edOpen?`<div class="medbar mhab-ed">
+    <div class="medrow">
+      <input class="mname" data-hname="${h.id}" value="${esc(h.name)}" maxlength="60" aria-label="Rename habit">
+      <select data-hcat="${h.id}" aria-label="Category for ${esc(h.name)}">${S.cats.map(c=>`<option value="${c.id}"${c.id===h.cat?' selected':''}>${esc((c.icon?c.icon+' ':'')+c.name)}</option>`).join('')}</select>
+      ${tree.length?`<select data-hgrp="${h.id}" aria-label="Group for ${esc(h.name)}"><option value="">No group</option>${tree.map(({g,depth})=>`<option value="${g.id}"${g.id===h.grp?' selected':''}>${'— '.repeat(depth)+esc(g.name)}</option>`).join('')}</select>`:''}
     </div>
-    <div class="mhab-act">
-      ${st.on||st.pending?`<button type="button" class="btn sv" data-unfreeze="${h.id}">${st.on?'Unfreeze':'Cancel'}</button>`:`<button type="button" class="btn alt sv" data-freeze="${h.id}">❄ Freeze</button>`}
-      <button type="button" class="rm" data-archive="${h.id}">Archive</button>
+    <div class="medrow mfrzrow">
+      <label class="rl" style="font-size:13px">Freeze from <input type="date" id="frzDate-${h.id}" value="${esc(defFrzDate)}" min="${esc(h.created)}" max="${t}" aria-label="Freeze start date for ${esc(h.name)}"></label>
+      <button type="button" class="btn alt sv" data-freezefrom="${h.id}">${st.on?'Update freeze date':'❄ Freeze from date'}</button>
+      ${st.on||st.pending?`<button type="button" class="btn sv" data-unfreeze="${h.id}">${st.on?'Unfreeze':'Cancel freeze'}</button>`:''}
+      <a class="rm" style="margin-left:auto" href="${href.habit(h.id)}">Open habit page →</a>
     </div>
+  </div>`:'';
+  return `<div class="mhab-wrap">
+    <div class="mhab${frz?' is-frz':''}">
+      <div class="mhab-main">
+        <a class="mhab-name" href="${href.habit(h.id)}">${esc(h.name)}</a>
+        <span class="mhab-meta">${meta}</span>
+        ${frz?`<span class="mpill ice">❄ Frozen since ${esc(fmt(st.since))}</span>`:st.pending?'<span class="mpill ice">❄ Freezes tomorrow</span>':''}
+      </div>
+      <div class="mhab-act">
+        <button type="button" class="btn alt sv" data-fold="mhab-ed:${h.id}" aria-expanded="${edOpen}">${edOpen?'Done':'Edit'}</button>
+        ${st.on||st.pending?`<button type="button" class="btn sv" data-unfreeze="${h.id}">${st.on?'Unfreeze':'Cancel'}</button>`:`<button type="button" class="btn alt sv" data-freeze="${h.id}">❄ Freeze</button>`}
+        <button type="button" class="rm" data-archive="${h.id}">Archive</button>
+      </div>
+    </div>
+    ${editBar}
   </div>`;
 }
 
@@ -401,6 +421,7 @@ function reqBadgeHTML(h){
   const rs=reqStreaks(h);if(!rs)return '';
   if(rs.current){
     const c=rs.current;
+    if(c.frozen)return `<span class="kchip ice">❄ Req paused</span>`;
     if(c.skipped)return `<span class="kchip rq-skip" title="Skipped: ${esc(c.skipReason)}">Req skipped</span>`;
     if(c.wellDone)return `<span class="kchip rq-ok">Well done ✓ (${c.done}/${c.req.x})</span>`;
     return `<span class="kchip rq-prog">Req: ${c.done}/${c.req.x}</span>`;
@@ -420,7 +441,8 @@ function reqSectionHTML(h){
   const foldKey='hrq:'+h.id,folded=isFolded(foldKey,true);
   const recent=[...rs.periods].reverse().slice(0,12);
   const rows=recent.map(p=>{
-    const st=p.skipped?`<span class="dbadge">Skipped${p.skipReason?' · '+esc(p.skipReason):''}</span>`
+    const st=p.frozen?`<span class="dbadge dfz">❄ Frozen (paused)</span>`
+      :p.skipped?`<span class="dbadge">Skipped${p.skipReason?' · '+esc(p.skipReason):''}</span>`
       :p.wellDone?`<span class="dbadge rq-ok">Well done ✓</span>`
       :!p.complete?`<span class="dbadge">${p.canStillMeet?'In progress':'Missed'}</span>`
       :`<span class="dbadge rq-miss">Missed</span>`;
@@ -564,7 +586,7 @@ function renderDetail(h){
 
   $('detail').innerHTML=`<nav class="crumb" aria-label="Breadcrumb"><a href="${href.home}">Home</a><span aria-hidden="true">›</span>${cat?`<a href="${href.cat(cat.id)}">${esc(cat.name)}</a><span aria-hidden="true">›</span>`:''}<span aria-current="page">${esc(h.name)}</span></nav>
   <h2 class="dname">${esc(h.name)}</h2>
-  <div class="meta">${streakHTML(h)}<span>${isPeriodic(h)?'Checked':'Done'} <b>${Object.keys(h.done).length}</b> days</span>${isPeriodic(h)?`<span class="kchip per">${esc(freqText(h))}</span>`:''}${reqBadgeHTML(h)}</div>
+  <div class="meta">${streakHTML(h)}<span>${isPeriodic(h)?'Checked':'Done'} <b>${Object.keys(h.done).filter(dk=>!isOff(h,dk)&&h.done[dk]>0).length}</b> days</span>${isPeriodic(h)?`<span class="kchip per">${esc(freqText(h))}</span>`:''}${reqBadgeHTML(h)}</div>
   ${reqSectionHTML(h)}
   ${frzBanner(h)}
   ${h.archived?`<div class="archbanner" role="status"><span>Archived</span><button class="btn sv" data-restore="${h.id}">Restore</button></div>`:''}

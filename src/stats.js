@@ -90,7 +90,7 @@ const rate=(a,b)=>a+b?Math.round(a/(a+b)*100)+'%':'–';
 // Tiles for one habit: [label, value, optional class]. Values are already safe to put in HTML.
 export function habitRows(h,r){
   const rows=_habitRows(h,r);
-  if(reqHistory(h).length&&r.from&&r.to&&r.from<=r.to){const ps=reqPeriods(h,r.to).filter(p=>p.complete&&p.end>=r.from);if(ps.length)rows.push(['Periods well done',ps.filter(p=>p.wellDone).length+' / '+ps.length])}
+  if(reqHistory(h).length&&r.from&&r.to&&r.from<=r.to){const ps=reqPeriods(h,r.to).filter(p=>p.complete&&!p.frozen&&p.end>=r.from);if(ps.length)rows.push(['Periods well done',ps.filter(p=>p.wellDone).length+' / '+ps.length])}
   return rows}
 function _habitRows(h,r){
   const rows=[['Total days',r.days],['Frozen days',r.frozen,'ice'],['Skipped days',r.skipped]],streak=['Longest streak',plural(r.streak,'day')];

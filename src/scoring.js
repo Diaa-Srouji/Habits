@@ -88,7 +88,9 @@ export function reqPeriods(h,toKey=K(T())){
   const hist=reqHistory(h);if(!hist.length)return[];
   const out=[],toD=dateOf(toKey);
   const countDone=(s,e)=>{let n=0;for(let d=dateOf(s);d<=dateOf(e);d=add(d,1))if(reqDoneDay(h,K(d)))n++;return n};
+  const countFrozen=(s,e)=>{let n=0;for(let d=dateOf(s);d<=dateOf(e);d=add(d,1))if(isFrozen(h,K(d)))n++;return n};
   const remDays=(s,e)=>{
+    if(isFrozenNow(h))return 0;
     let r=e>toKey?Math.round((dateOf(e)-dateOf(toKey))/864e5):0;
     if(s<=toKey&&toKey<=e&&!reqDoneDay(h,toKey)&&!isOff(h,toKey))r++;
     return r;
@@ -96,9 +98,15 @@ export function reqPeriods(h,toKey=K(T())){
   const pushPeriod=(key,s,e,req)=>{
     const capEnd=e>toKey?toKey:e;
     const done=countDone(s,capEnd);
+    const frozenDays=countFrozen(s,capEnd);
     const rem=remDays(s,e);
     const skipped=!!(h.rqs&&h.rqs[key]!==undefined);
-    out.push({key,start:s,end:e,req,done,wellDone:done>=req.x,skipped,skipReason:skipped?h.rqs[key]:'',complete:e<toKey,canStillMeet:done+rem>=req.x});
+    const wellDone=done>=req.x;
+    const complete=e<toKey;
+    const canStillMeet=done+rem>=req.x;
+    // Period is paused by freeze if frozen days prevented completing it (or habit is currently frozen inside this period)
+    const frozen=!wellDone&&(frozenDays>0&&(complete||!canStillMeet||isFrozenNow(h)));
+    out.push({key,start:s,end:e,req,done,frozenDays,frozen,wellDone,skipped,skipReason:skipped?h.rqs[key]:'',complete,canStillMeet});
   };
   for(let i=0;i<hist.length;i++){
     const [startStr,req]=hist[i];
@@ -169,19 +177,23 @@ export function reqStreaks(h,toKey=K(T())){
     const last=hist.filter(([d])=>d<=toKey).pop();
     return{doneDays:0,allDays:0,current:null,periods:[],wellDoneCount:0,totalComplete:0,activeReq,pendingStart:last?nextFullStart(last[0],activeReq):null};
   }
-  const completed=ps.filter(p=>p.complete);
+  const completed=ps.filter(p=>p.complete&&!p.frozen);
   const wellDoneCount=completed.filter(p=>p.wellDone).length;
   const lastP=ps[ps.length-1];
   const current=activeReq&&lastP.end>=toKey?lastP:null;
   let runStart=null,doneDays=0;
   for(let i=ps.length-1;i>=0;i--){
     const p=ps[i];
-    const okP=p.skipped||p.wellDone||(!p.complete&&p.canStillMeet);
+    const okP=p.frozen||p.skipped||p.wellDone||(!p.complete&&p.canStillMeet);
     if(!okP)break;
-    runStart=p.start;
+    if(!p.frozen||p.done>0)runStart=p.start;
     doneDays+=p.done;
   }
-  const allDays=runStart?Math.max(0,Math.round((dateOf(toKey)-dateOf(runStart))/864e5)+1):0;
+  // Count active (non-frozen) calendar days from runStart to toKey so freezing pauses allDays instead of inflating or breaking it
+  let allDays=0;
+  if(runStart){
+    for(let d=dateOf(runStart);d<=dateOf(toKey);d=add(d,1))if(!isFrozen(h,K(d)))allDays++;
+  }
   const lastEntry=hist.filter(([d])=>d<=toKey).pop();
   const pendingStart=activeReq&&!current&&lastEntry?nextFullStart(lastEntry[0],activeReq):null;
   return{doneDays,allDays,current,periods:ps,wellDoneCount,totalComplete:completed.length,activeReq,pendingStart:pendingStart&&pendingStart>toKey?pendingStart:null};
@@ -197,9 +209,33 @@ export function freezeState(h){const ks=frozenKeys(h),t=K(T()),none={on:false,pe
   let i=ks.length-1;while(i>0&&h.off[ks[i-1]]!==FZE)i--;
   return{on:L<=t,pending:L>t,since:ks[i]}}
 export const isFrozenNow=h=>freezeState(h).on;
-export function freeze(h){const st=freezeState(h);if(st.on||st.pending)return null;
-  const t=K(T()),start=isLogged(h,t)||isOff(h,t)?K(add(T(),1)):t;
-  h.off=h.off||{};h.off[start]=FZ;return start}
+export function freeze(h,fromKey=null){
+  const st=freezeState(h),t=K(T()),tmr=K(add(T(),1));
+  h.off=h.off||{};
+  // Explicit date given: supports freezing from any previous day (or adjusting an active freeze's start date)
+  if(fromKey&&DK.test(fromKey)&&K(dateOf(fromKey))===fromKey){
+    let start=fromKey;
+    if(h.created&&start<h.created)start=h.created;
+    if(start>tmr)start=tmr;
+    // If adjusting an active freeze to a later date, unfreeze the days before the new start
+    if(st.on&&st.since&&start>st.since){
+      for(let d=dateOf(st.since);d<dateOf(start);d=add(d,1)){const k=K(d);if(isFrozen(h,k))delete h.off[k]}
+    }
+    if(start>t){
+      h.off[start]=FZ;return start;
+    }
+    // Remove any future pending-freeze marker so freezeState sees on:true immediately
+    for(const k of frozenKeys(h))if(k>t)delete h.off[k];
+    for(let d=dateOf(start);d<=dateOf(t);d=add(d,1)){
+      const k=K(d);
+      h.off[k]=FZ;
+      if(h.skip&&k in h.skip)delete h.skip[k];
+    }
+    return start;
+  }
+  if(st.on||st.pending)return null;
+  const start=isLogged(h,t)||isOff(h,t)?tmr:t;
+  h.off[start]=FZ;return start}
 export function unfreeze(h){const st=freezeState(h);if(!st.on&&!st.pending)return false;
   const t=K(T());
   for(const k of frozenKeys(h))if(k>=t)delete h.off[k];

@@ -295,6 +295,8 @@ export function initEvents(){
       focusSel(`[data-nt${up?'up':'down'}="${id}"]:not([disabled])`)||focusSel(`[data-nt${up?'down':'up'}="${id}"]`);return}
     else if(t.dataset.ntreset){const h=openHabit(),y=scrollY;if(!h)return;resetNoteOrder(h,S.day);save();render();window.scrollTo(0,y);focusSel('[data-ntadd]');return}
     else if(t.dataset.freeze){const h=S.habits.find(x=>x.id===t.dataset.freeze);if(!h||!freeze(h))return;if(S.draft)delete S.draft[h.id+'|'+K(T())];S.skipFor=null}
+    else if(t.dataset.freezefrom){const h=S.habits.find(x=>x.id===t.dataset.freezefrom),el=$('frzDate-'+t.dataset.freezefrom),dt=el?el.value:'';
+      if(!h||!dt||!freeze(h,dt))return;if(S.draft)delete S.draft[h.id+'|'+K(T())];S.skipFor=null}
     else if(t.dataset.unfreezeday){const [id,k]=t.dataset.unfreezeday.split('|'),h=S.habits.find(x=>x.id===id);if(!h||!unfreezeDay(h,k))return}
     else if(t.dataset.unfreeze){const h=S.habits.find(x=>x.id===t.dataset.unfreeze);if(!h||!unfreeze(h))return}
     else if(t.dataset.archive){const h=S.habits.find(x=>x.id===t.dataset.archive);if(!h)return;
@@ -381,12 +383,31 @@ export function initEvents(){
     S.fold=S.fold||{};S.fold['mcat:'+cat]=false;if(parent)S.fold['mgrp:'+parent]=false;
     const y=scrollY;save();render();window.scrollTo(0,y)});
 
-  document.addEventListener('input',e=>{const id=e.target.dataset&&e.target.dataset.gname;if(!id)return;
-    const g=S.grps.find(x=>x.id===id),v=e.target.value.trim();if(!g||!v)return;g.name=v.slice(0,40);
-    const gt=e.target.closest('.mgrp')?.querySelector(':scope > .mgrp-h .mgrp-title');if(gt)gt.textContent=g.name;save()});
-  document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.gname;
-    if(id){const g=S.grps.find(x=>x.id===id);if(g)e.target.value=g.name}
-    else if(e.target.id==='grp')S.addGrp=e.target.value});
+  document.addEventListener('input',e=>{
+    const d=e.target.dataset||{};
+    if(d.gname){const g=S.grps.find(x=>x.id===d.gname),v=e.target.value.trim();if(!g||!v)return;g.name=v.slice(0,40);
+      const gt=e.target.closest('.mgrp')?.querySelector(':scope > .mgrp-h .mgrp-title');if(gt)gt.textContent=g.name;save();return}
+    if(d.hname){const h=S.habits.find(x=>x.id===d.hname),v=e.target.value.trim();if(!h||!v)return;h.name=v.slice(0,60);
+      const hn=e.target.closest('.mhab-wrap')?.querySelector('.mhab-name');if(hn)hn.textContent=h.name;save();return}
+  });
+  document.addEventListener('change',e=>{
+    const d=e.target.dataset||{};
+    if(d.gname){const g=S.grps.find(x=>x.id===d.gname);if(g)e.target.value=g.name;return}
+    if(d.hname){const h=S.habits.find(x=>x.id===d.hname);if(h)e.target.value=h.name;return}
+    if(d.hcat){const h=S.habits.find(x=>x.id===d.hcat),v=e.target.value,y=scrollY;
+      if(!h||!S.cats.some(c=>c.id===v))return;
+      h.cat=v;delete h.grp;
+      S.fold=S.fold||{};S.fold['mcat:'+v]=false;S.fold['mhab-ed:'+h.id]=false;
+      save();render();window.scrollTo(0,y);focusSel(`[data-hcat="${h.id}"]`);return}
+    if(d.hgrp){const h=S.habits.find(x=>x.id===d.hgrp),v=e.target.value,y=scrollY;
+      if(!h)return;
+      if(!v)delete h.grp;
+      else if(S.grps.some(g=>g.id===v&&g.cat===h.cat)){h.grp=v;S.fold=S.fold||{};S.fold['mgrp:'+v]=false}
+      else return;
+      S.fold=S.fold||{};S.fold['mhab-ed:'+h.id]=false;
+      save();render();window.scrollTo(0,y);focusSel(`[data-hgrp="${h.id}"]`);return}
+    if(e.target.id==='grp')S.addGrp=e.target.value;
+  });
 
   document.addEventListener('change',e=>{const h=S.habits.find(x=>x.id===S.open);if(!h)return;const id=e.target.id;
     if(id==='fqMode'){if(e.target.value==='p'){if(!h.stop)h.fq=cleanFreq(h.fq)||{n:3,per:'week'}}else delete h.fq;save();render();$('fqMode').focus();return}
