@@ -24,7 +24,7 @@ const IMPS=['Minor','Low','Normal','High','Critical'];
 export const FQ_OPTS=[['week','times per week'],['month','times per month'],['days','days apart (every X days)']];
 
 function frzBanner(h){const st=freezeState(h);if(!st.on&&!st.pending)return '';
-  return `<div class="frzbanner" role="status"><span>${st.on?`❄ Frozen since ${esc(fmt(st.since))}. Hidden from active lists; past logs remain in heatmaps & stats.`:`❄ Freezes tomorrow (${esc(fmt(st.since))}).`}</span><a class="btn sv" href="${href.manage}">Manage in Edit habits</a></div>`}
+  return `<div class="frzbanner" role="status"><span>${st.on?`❄ Frozen since ${esc(fmt(st.since))}. Paused; streak &amp; past logs remain in heatmaps &amp; stats.`:`❄ Freezes tomorrow (${esc(fmt(st.since))}).`}</span><span class="mbtns"><button type="button" class="btn sv" data-unfreeze="${h.id}">${st.on?'Unfreeze':'Cancel freeze'}</button><a class="btn alt sv" href="${href.manage}">Edit habits</a></span></div>`}
 
 function streakHTML(h){if(isPeriodic(h))return '';
   const n=streak(h),bst=best(h),tier=n>=30?4:n>=14?3:n>=7?2:n>=3?1:n>=1?0:-1;
@@ -160,21 +160,25 @@ const kindName=h=>h.type==='bool'?'True / false':h.type==='text'?'Text':h.type==
 const gripIcon='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true" focusable="false"><circle cx="2.5" cy="3" r="1.5"/><circle cx="7.5" cy="3" r="1.5"/><circle cx="2.5" cy="8" r="1.5"/><circle cx="7.5" cy="8" r="1.5"/><circle cx="2.5" cy="13" r="1.5"/><circle cx="7.5" cy="13" r="1.5"/></svg>';
 
 function habitBlock(h,P){
-  const k=K(P.t),sm=sumOf(h,k);
+  const k=K(P.t),sm=sumOf(h,k),st=freezeState(h),frz=isFrozenNow(h);
   const folded=isFolded('blk:'+h.id,true);
-  const slot=`<div class="logrow">Today ${logHTML(h,k)}</div>`;
+  const slot=frz
+    ?`<div class="logrow frzslot"><span class="frzbadge">❄ Frozen since ${esc(fmt(st.since))}</span><span class="frzmsg">Paused · streak &amp; past logs preserved</span><button type="button" class="btn sv" data-unfreeze="${h.id}">Unfreeze</button></div>`
+    :`<div class="logrow">Today ${logHTML(h,k)}</div>`;
   const desc=h.desc?`<div class="line desc" title="${esc(h.desc)}">${esc(h.desc)}</div>`:'';
   const sum=h.type!=='text'&&sm?`<div class="line sumline" title="${esc(sm)}"><span class="sumlbl">What you did:</span> ${esc(sm)}</div>`:'';
   let mini='';
   if(folded){
     const off=isOff(h,k),lg=!off&&(h.done[k]>0||!!(h.skip||{})[k]);
-    if(isFrozen(h,k))mini='<span class="blk-mini"><i class="pd" style="background:var(--ice)"></i>Frozen</span>';
+    if(frz||isFrozen(h,k))mini='<span class="mpill ice">❄ Frozen</span>';
+    else if(st.pending)mini='<span class="mpill ice">❄ Freezes tomorrow</span>';
     else if(off)mini='<span class="blk-mini"><i class="pd" style="background:var(--skip)"></i>Skipped</span>';
     else if(lg){const v=h.done[k]||0,p=pctOf(h,v,k),g=paint(p,true);
       mini=`<span class="blk-mini"><i class="pd ${g.cls}"${g.style?` style="${g.style}"`:''}></i>${pctText(p)}</span>`}
     else mini='<span class="blk-mini"><i class="pd"></i>Not logged</span>';
   }
-  return `<article class="blk${folded?' folded':''}" data-id="${h.id}">
+  const frzChip=frz?'<span class="kchip ice">❄ Frozen</span>':st.pending?'<span class="kchip ice">❄ Freezes tomorrow</span>':'';
+  return `<article class="blk${folded?' folded':''}${frz?' is-frz':''}" data-id="${h.id}">
     <div class="blk-h">
       <button class="drag" type="button" data-drag="${h.id}" title="Drag to change the order" aria-label="Move ${esc(h.name)}.">${gripIcon}</button>
       <button type="button" class="ftog icon-only" data-fold="blk:${h.id}" aria-expanded="${!folded}" aria-label="${folded?'Expand':'Fold'} ${esc(h.name)}"><span class="farr" aria-hidden="true">${folded?'▸':'▾'}</span></button>
@@ -182,7 +186,7 @@ function habitBlock(h,P){
       ${mini}
       <span class="blk-btns"><button class="rm" data-archive="${h.id}" title="Hide this habit but keep its history">Archive</button></span>
     </div>
-    ${folded?'':`<div class="blk-info">${streakHTML(h)}<span class="kchip${h.stop?' stop':''}">${kindName(h)} · ${h.stop?'stop':'do it'}</span>${isPeriodic(h)?`<span class="kchip per" title="How often (only a label)">${esc(freqText(h))}</span>`:''}${reqBadgeHTML(h)}<span class="goal">${goalText(h)}</span></div>
+    ${folded?'':`<div class="blk-info">${streakHTML(h)}${frzChip}<span class="kchip${h.stop?' stop':''}">${kindName(h)} · ${h.stop?'stop':'do it'}</span>${isPeriodic(h)?`<span class="kchip per" title="How often (only a label)">${esc(freqText(h))}</span>`:''}${reqBadgeHTML(h)}<span class="goal">${goalText(h)}</span></div>
     ${desc}${sum}
     ${slot}
     ${heatmap({habits:[h],one:h,size:'large',full:true})}`}
@@ -192,43 +196,55 @@ function habitBlock(h,P){
 function progressHTML(hs,color,P){const t=todayOf(hs),dh=daily(hs);
   const wkDone=dh.reduce((a,h)=>a+count(h,P.wk,P.t),0),wkDen=dh.reduce((a,h)=>a+span(h,P.wk),0);
   const moDone=dh.reduce((a,h)=>a+count(h,P.mo,P.t),0),moDen=dh.reduce((a,h)=>a+span(h,P.mo),0);
-  const stats=[['Today',pct(t.done,t.total),t.done+' of '+t.total+' habits'],['This week',pct(wkDone,wkDen),wkDone+' of '+wkDen+' check-ins'],['This month',pct(moDone,moDen),moDone+' of '+moDen+' check-ins']];
-  return `<div class="sum">${stats.map(x=>`<div><span>${x[0]}</span><b>${x[1]}%</b><span>${hs.length?x[2]:'No habits yet'}</span><div class="bar"><i style="width:${x[1]}%;background:${color}"></i></div></div>`).join('')}</div>`}
+  const todayP=pct(t.done,t.total),wkP=pct(wkDone,wkDen),moP=pct(moDone,moDen);
+  const stats=[
+    ['Today',t.total?todayP+'%':(hs.length?'–':'0%'),t.total?todayP:0,!hs.length?'No habits yet':!dh.length?'Periodic only':!t.total?'All paused today':t.done+' of '+t.total+' habits'],
+    ['This week',wkDen?wkP+'%':(hs.length?'–':'0%'),wkDen?wkP:0,!hs.length?'No habits yet':!dh.length?'Periodic only':!wkDen?'Paused this week':wkDone+' of '+wkDen+' check-ins'],
+    ['This month',moDen?moP+'%':(hs.length?'–':'0%'),moDen?moP:0,!hs.length?'No habits yet':!dh.length?'Periodic only':!moDen?'Paused this month':moDone+' of '+moDen+' check-ins']
+  ];
+  return `<div class="sum">${stats.map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b><span>${x[3]}</span><div class="bar"><i style="width:${x[2]}%;background:${color}"></i></div></div>`).join('')}</div>`}
 
 const blocksHTML=(hs,P,color)=>`<div class="blocks" style="--c:${color}">${hs.map(h=>habitBlock(h,P)).join('')}</div>`;
 
-// Recursive nested group card: active (non-frozen) habits shown in blocks; all (including frozen) kept in heatmap & stats at the bottom
+// Recursive nested group card: sub-groups appear before direct habits; frozen habits remain visible (styled as frozen)
 function groupCard(g,c,P,depth=0){
   const deep=sortByOrder(inGroupDeep(S.habits,S.grps,g));
-  const directActive=sortByOrder(inGroup(S.habits,g)).filter(h=>!isFrozenNow(h));
+  const direct=sortByOrder(inGroup(S.habits,g));
   const subs=childGroups(S.grps,c.id,g.id);
-  const open=!(S.shut&&S.shut[g.id]),t=todayOf(deep);
+  const open=!(S.shut&&S.shut[g.id]),t=todayOf(deep),frzCount=deep.filter(isFrozenNow).length;
   const hmFold=isFolded('ghm:'+g.id,true);
-  const body=open?`<div id="gb-${g.id}">
-    <section aria-label="${esc(g.name)} progress">${progressHTML(deep,c.color,P)}
-      ${deep.length?`<div class="sec-hd" style="margin-top:16px"><h2><button type="button" class="ftog" data-fold="ghm:${g.id}" aria-expanded="${!hmFold}"><span class="farr" aria-hidden="true">${hmFold?'▸':'▾'}</span> Heatmap · 20 weeks</button></h2></div>${hmFold?'':`${modeSwitch(deep,'heatG-'+g.id)}${heatmap({habits:deep,size:'large',id:'heatG-'+g.id,scope:'g:'+g.id})}${legendHTML(periodic(deep).length>0)}`}`:''}</section>
-    ${directActive.length?blocksHTML(directActive,P,c.color):''}
-    ${subs.map(sg=>groupCard(sg,c,P,depth+1)).join('')}
-    ${deep.length||subs.length?'':'<section><p class="empty">No active habits in this group. Add or unfreeze habits in <a href="'+href.manage+'">Edit habits</a>.</p></section>'}
+  const metaParts=[];
+  if(t.total>0)metaParts.push(`${t.done}/${t.total} today`);
+  else if(deep.length&&frzCount===deep.length)metaParts.push('All frozen');
+  metaParts.push(deep.length?`${deep.length} habit${deep.length===1?'':'s'}`:'No habits yet');
+  if(frzCount>0&&frzCount<deep.length)metaParts.push(`❄ ${frzCount} frozen`);
+
+  const body=open?`<div id="gb-${g.id}" class="grpb">
+    ${deep.length?`<section class="grp-prog" aria-label="${esc(g.name)} progress">${progressHTML(deep,c.color,P)}
+      <div class="sec-hd" style="margin-top:14px;margin-bottom:${hmFold?'0':'8px'}"><h2><button type="button" class="ftog" data-fold="ghm:${g.id}" aria-expanded="${!hmFold}"><span class="farr" aria-hidden="true">${hmFold?'▸':'▾'}</span> Heatmap · 20 weeks</button></h2></div>
+      ${hmFold?'':`${modeSwitch(deep,'heatG-'+g.id)}${heatmap({habits:deep,size:'large',id:'heatG-'+g.id,scope:'g:'+g.id})}${legendHTML(periodic(deep).length>0)}`}</section>`:''}
+    ${subs.length?`<div class="grps-list sub">${subs.map(sg=>groupCard(sg,c,P,depth+1)).join('')}</div>`:''}
+    ${direct.length?blocksHTML(direct,P,c.color):''}
+    ${deep.length||subs.length?'':'<p class="empty">No habits in this group yet. Add one in <a href="'+href.manage+'">Edit habits</a>.</p>'}
     ${deep.length?allDaysSection('g',g.id,deep):''}
     ${deep.length?statsSection('g',g.id,deep):''}
   </div>`:'';
-  return `<div class="grp${depth?' sub':''}" style="--c:${c.color}">
-    <div class="grph"><h3 class="grpt" id="gt-${g.id}"><button type="button" class="grptog" data-grptoggle="${g.id}" aria-expanded="${open}" aria-controls="gb-${g.id}" title="${open?'Fold':'Open'}"><span aria-hidden="true">${open?'▾':'▸'}</span>${esc(g.name)}</button></h3>
-      <span class="grps">${deep.length?(daily(deep).length?t.done+' of '+t.total+' done today · ':'')+deep.length+' habit'+(deep.length===1?'':'s'):'No habits yet'}</span></div>${body}</div>`}
+  return `<div class="grp${depth?' sub':''}${open?'':' folded'}" style="--c:${c.color}">
+    <div class="grph"><h3 class="grpt" id="gt-${g.id}"><button type="button" class="grptog" data-grptoggle="${g.id}" aria-expanded="${open}" aria-controls="gb-${g.id}" title="${open?'Fold':'Open'}"><span class="farr" aria-hidden="true">${open?'▾':'▸'}</span>${esc(g.name)}</button></h3>
+      <span class="grps">${metaParts.join(' · ')}</span></div>${body}</div>`}
 
 function renderCategory(c){
   const P=periods(),hs=sortByOrder(inCat(S.habits,c.id)),topGs=childGroups(S.grps,c.id,null);
-  const ownActive=loose(hs,c.id,S.grps).filter(h=>!isFrozenNow(h));
+  const own=loose(hs,c.id,S.grps);
   const hmFold=isFolded('chm:'+c.id,false);
   $('page').innerHTML=`<nav class="crumb" aria-label="Breadcrumb"><a href="${href.home}">Home</a><span aria-hidden="true">›</span><span aria-current="page">${esc(c.name)}</span></nav>
   <div class="sec-hd"><h2 class="dname cat-title" style="--c:${c.color}"><span class="cb-icon" aria-hidden="true">${esc(c.icon||'●')}</span>${esc(c.name)}</h2><a class="mlink" href="${href.manage}">Edit habits</a></div>
   <section aria-label="${esc(c.name)} progress">${progressHTML(hs,c.color,P)}
-    <div class="sec-hd" style="margin-top:16px"><h2><button type="button" class="ftog" data-fold="chm:${c.id}" aria-expanded="${!hmFold}"><span class="farr" aria-hidden="true">${hmFold?'▸':'▾'}</span> Heatmap · 20 weeks</button></h2></div>
+    <div class="sec-hd" style="margin-top:16px;margin-bottom:${hmFold?'0':'10px'}"><h2><button type="button" class="ftog" data-fold="chm:${c.id}" aria-expanded="${!hmFold}"><span class="farr" aria-hidden="true">${hmFold?'▸':'▾'}</span> Heatmap · 20 weeks</button></h2></div>
     ${hmFold?'':`${modeSwitch(hs,'heatC')}${heatmap({habits:hs,size:'large',id:'heatC',scope:'c:'+c.id})}${legendHTML(periodic(hs).length>0)}`}</section>
-  ${ownActive.length?blocksHTML(ownActive,P,c.color):''}
-  ${topGs.map(g=>groupCard(g,c,P,0)).join('')}
-  ${ownActive.length||topGs.length?'':`<section><p class="empty">No active habits here. Go to <a href="${href.manage}">Edit habits</a> to add or unfreeze habits.</p></section>`}
+  ${topGs.length?`<div class="grps-list">${topGs.map(g=>groupCard(g,c,P,0)).join('')}</div>`:''}
+  ${own.length?`${topGs.length?`<div class="ungrp-hd"><h3 class="ungrp-t">Ungrouped habits</h3><span class="hint" style="margin:0">${own.length} habit${own.length===1?'':'s'}</span></div>`:''}${blocksHTML(own,P,c.color)}`:''}
+  ${own.length||topGs.length?'':`<section><p class="empty">No habits here yet. Go to <a href="${href.manage}">Edit habits</a> to add one.</p></section>`}
   ${hs.length?allDaysSection('c',c.id,hs):''}
   ${textEditorSection('c',c.id,c)}
   ${hs.length?statsSection('c',c.id,hs):''}`;
@@ -314,8 +330,8 @@ function manageGroupNode(g,c,i,sibCount,depth=0){
     </div>
     ${editBar}
     ${folded?'':`<div class="mgrp-b">
-      ${direct.length?`<div class="mhab-list">${direct.map(manageHabitRow).join('')}</div>`:''}
       ${subs.map((sg,si)=>manageGroupNode(sg,c,si,subs.length,depth+1)).join('')}
+      ${direct.length?`<div class="mhab-list">${direct.map(manageHabitRow).join('')}</div>`:''}
       ${!direct.length&&!subs.length?'<p class="hint" style="margin:6px 0 2px">No habits in this group yet.</p>':''}
     </div>`}
   </div>`;
@@ -375,8 +391,8 @@ function manageCatCard(c,i,n){
     </div>
     ${editBar}
     ${folded?'':`<div class="mcat-b">
-      ${own.length?`<div class="mhab-list">${own.map(manageHabitRow).join('')}</div>`:''}
       ${topGrps.map((g,gi)=>manageGroupNode(g,c,gi,topGrps.length,0)).join('')}
+      ${own.length?`<div class="mhab-list">${own.map(manageHabitRow).join('')}</div>`:''}
       ${!own.length&&!topGrps.length?'<p class="hint" style="margin:6px 0 2px">No habits in this category yet. Click “+ Habit” above.</p>':''}
     </div>`}
   </article>`;

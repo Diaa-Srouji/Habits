@@ -333,6 +333,8 @@ a.nm{color:inherit}
 .blocks{display:grid;grid-template-columns:1fr;gap:12px;align-items:stretch;grid-auto-rows:auto;margin-bottom:0}
 .blk{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c,var(--line));border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;width:100%}
 .blk.folded{padding:10px 14px;gap:0}
+.blk.is-frz{background:color-mix(in srgb,var(--ice) 16%,var(--card));border-left-color:var(--icex)}
+.blk.is-frz .blk-h .nm{color:var(--mute)}
 .blk-h{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .blk-h .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blk-btns{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
@@ -343,6 +345,9 @@ a.nm{color:inherit}
 .blk .line{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .sumline{font-size:14px;color:var(--ink);white-space:pre-wrap}.sumlbl{color:var(--mute)}
 .blk .logrow{margin-top:0;flex-wrap:wrap;align-items:flex-start;flex-direction:column;gap:6px}
+.blk .logrow.frzslot{flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 14px;border-radius:10px;background:var(--ice);color:var(--icetx);font-weight:600}
+.frzslot .frzbadge{background:none;padding:0}
+.frzslot .frzmsg{flex:1 1 160px;font-weight:400;font-size:13px}
 .blk .log input{width:76px}
 .blk .log input.txtin{flex:1 1 220px;width:auto;min-width:0;padding:6px 10px}
 .blk .log.txtlog input[type=number]{width:84px}
@@ -354,14 +359,26 @@ a.nm{color:inherit}
 .blocks.sorting{-webkit-user-select:none;user-select:none;cursor:grabbing}
 .blk.dragging{position:relative;z-index:5;box-shadow:0 14px 34px rgba(0,0,0,.3);border-color:var(--c,var(--ink));transition:none}
 
-.grp{border-left:6px solid var(--c);padding-left:14px;margin:24px 0 8px}
-.grp.sub{margin:14px 0 6px;padding-left:12px;border-left-width:4px}
-.grph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
-.grpt{margin:0;font-size:22px;font-weight:800;min-width:0;flex:1 1 auto}
-.grptog{display:inline-flex;align-items:center;gap:10px;background:none;border:0;padding:6px 0;font:inherit;font-weight:800;color:var(--ink);text-align:left;overflow-wrap:anywhere}
-.grptog span{color:var(--c)}
-.grps{color:var(--mute);font-size:14px}
-.grp .blocks{margin-top:12px}
+/* ---- Structured collapsible group containers on Category page ---- */
+.grps-list{display:flex;flex-direction:column;gap:12px;margin:14px 0}
+.grps-list.sub{margin:0;gap:10px}
+.grp{background:color-mix(in srgb,var(--c) 4%,var(--card));border:1px solid var(--line);border-left:5px solid var(--c);border-radius:14px;padding:14px 16px;min-width:0}
+.grp.folded{padding:10px 14px}
+.grp.sub{background:var(--bg);border-left:3px solid color-mix(in srgb,var(--c) 55%,var(--line));border-radius:12px;padding:12px 14px}
+.grp.sub.folded{padding:8px 12px}
+.grph{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:0}
+.grpt{margin:0;font-size:19px;font-weight:800;min-width:0;flex:1 1 auto;letter-spacing:-.01em}
+.grp.sub>.grph .grpt{font-size:16px}
+.grptog{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:4px 8px;margin:-4px -8px;border-radius:8px;font:inherit;font-weight:800;color:var(--ink);text-align:left;overflow-wrap:anywhere;line-height:1.25}
+.grptog:hover{background:var(--pend)}
+.grptog .farr{color:var(--c);font-size:14px;width:14px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.grps{color:var(--mute);font-size:13px;font-weight:600;white-space:nowrap}
+.grpb{display:flex;flex-direction:column;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);min-width:0}
+.grpb>section,.grpb>.blocks,.grpb>.grp.sub{margin:0}
+.grpb>.grp-prog{background:var(--card);padding:14px 16px}
+.grp.sub>.grpb>.grp-prog{padding:12px 14px}
+.ungrp-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:18px 0 8px}
+.ungrp-t{margin:0;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
 
 /* ---- Habit page: Properties table & Notes ---- */
 #sum{resize:vertical;min-height:68px;margin:4px 0 14px}
@@ -427,7 +444,7 @@ a.nm{color:inherit}
 .dhm{margin-top:8px;width:100%;max-width:100%;overflow:hidden}
 .dsumbox textarea{margin:4px 0 0;min-height:52px}
 .dact{display:flex;align-items:center;gap:10px;margin-top:4px}
-.dsubgrp{margin-top:10px;padding-left:12px;border-left:3px solid var(--line)}
+.dsubgrp{margin-top:10px;padding-left:12px;border-left:3px solid color-mix(in srgb,var(--c,var(--line)) 45%,var(--line))}
 .dsubgrp.nested{margin-left:6px}
 
 /* ---- Log all days section (Root, Categories, Groups, Habits) ---- */
@@ -548,7 +565,9 @@ section.stats{margin-top:18px;border:1px solid var(--line);border-radius:14px;pa
   .catbtn{min-height:0}
   .blk .lv{height:26px;padding:0 6px}
   .blk .log{gap:5px}
-  .grpt{font-size:19px}
+  .grp{padding:12px}
+  .grp.sub{padding:10px}
+  .grpt{font-size:17px}
   .dtbig{font-size:32px}
   .dtotal .dsw{width:52px;height:52px}
   .dpct{font-size:19px}
